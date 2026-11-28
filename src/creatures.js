@@ -1,5 +1,7 @@
 import * as THREE from '../lib/three.module.min.js';
-import { glowTexture, swirlTexture } from './fx.js';
+import { glowTexture, swirlTexture, shadowTexture } from './fx.js';
+import { occ, OCC_GLSL, patchMaterial } from './realism.js';
+import { instance } from './models.js';
 
 /**
  * The cast. Original designs, loosely inspired by folklore spirits:
@@ -19,6 +21,18 @@ export const TYPES = {
 TYPES.crawler = TYPES.wraith; TYPES.lurker = TYPES.revenant; TYPES.flier = TYPES.shade; TYPES.guardian = TYPES.warden;
 const BUILD = { crawler: 'wraith', lurker: 'revenant', flier: 'shade', guardian: 'warden' };
 
+/**
+ * Realistic models used when they have loaded (procedural shapes otherwise).
+ * height is in metres; eyes are glow positions in the model's normalised space
+ * (1 unit = model height), or on the head bone when bone is true.
+ */
+const MODEL = {
+  wraith:   { name: 'hag',    height: 1.45, grounded: true, reach: 0.85, hit: [0.32, 0.55, 0.32], rimHex: 0x9fe3ff, look: { see: 0.8, darken: 0.8, rim: 0.65 }, eyes: { bone: true, x: 0.032, y: 0.09, z: 0.1, size: 0.05 } },
+  revenant: { name: 'skull',  height: 0.34, reach: 0.75, hit: [0.6, 0.6, 0.6], rimHex: 0xcfe9ff, look: { see: 0.9, darken: 0.95, rim: 0.45 }, eyes: { x: 0.16, y: 0.06, z: 0.33, size: 0.22 } },
+  shade:    { name: 'skull',  height: 0.3,  hit: [0.65, 0.65, 0.65], rimHex: 0xd8c8ff, look: { see: 0.85, darken: 0.9, rim: 0.5 }, eyes: { x: 0.16, y: 0.06, z: 0.33, size: 0.22 } },
+  warden:   { name: 'reaper', height: 3.2,  hit: [0.3, 0.55, 0.3], look: { see: 0.75, darken: 0.55, rim: 0.6 }, eyes: { x: 0.025, y: 0.36, z: 0.07, size: 0.035 } },
+};
+
 const EYE_CALM = new THREE.Color(0x8ff7ea);
 const EYE_ANGRY = new THREE.Color(0xff2a1f);
 const RIM_ANGRY = new THREE.Color(0xff6a2b);
@@ -37,7 +51,7 @@ const NOISE = /* glsl */`
  * Dark, see-through body with a glowing outline (fresnel rim), a fluttering torn hem
  * below `hem`, and a burn-away dissolve used when the creature dies.
  */
-function ghostMaterial(body, rim, { hem = -99, wave = 0, alpha = 0.78, side = THREE.FrontSide } = {}) {
+function ghostMaterial(body, rim, { hem = -99, wave = 0, alpha = 0.5, side = THREE.FrontSide } = {}) {
   return new THREE.ShaderMaterial({
     transparent: true,
     side,
@@ -45,6 +59,7 @@ function ghostMaterial(body, rim, { hem = -99, wave = 0, alpha = 0.78, side = TH
       uTime: { value: 0 }, uBody: { value: new THREE.Color(body) }, uRim: { value: new THREE.Color(rim) },
       uOpacity: { value: 1 }, uAlpha: { value: alpha }, uHem: { value: hem }, uWave: { value: wave },
       uDissolve: { value: 0 }, uFlash: { value: 0 },
+      ...occ,
     },
     vertexShader: /* glsl */`
       uniform float uTime, uHem, uWave;
@@ -66,17 +81,20 @@ function ghostMaterial(body, rim, { hem = -99, wave = 0, alpha = 0.78, side = TH
       uniform vec3 uBody, uRim;
       varying vec3 vN; varying vec3 vV; varying vec3 vP;
       ${NOISE}
+      ${OCC_GLSL}
       void main(){
         float n = vnoise(vP * 7.0 + vec3(0.0, uTime * 0.7, 0.0));
         if (vP.y < uHem + n * 0.4 - 0.2) discard;          // torn, ragged hem
         if (n < uDissolve) discard;                        // death burn-away
         float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
         float smoke = vnoise(vP * 3.0 - vec3(0.0, uTime * 0.5, 0.0));
-        vec3 col = uBody + uRim * (fres * 1.15 + smoke * 0.05);
+        vec3 col = uBody + uRim * uExposure * (fres * 1.15 + smoke * 0.08);
         float burn = uDissolve > 0.0 ? 1.0 - smoothstep(uDissolve, uDissolve + 0.12, n) : 0.0;
         col += uRim * burn * 2.5 + vec3(uFlash);
-        float a = (uAlpha + fres * (1.0 - uAlpha)) * uOpacity;
-        gl_FragColor = vec4(col, a);
+        float flicker = 0.8 + 0.2 * vnoise(vec3(uTime * 7.0, vP.y * 2.0, 0.0));
+        float a = (uAlpha * (0.6 + smoke * 0.8) + fres * (1.0 - uAlpha)) * uOpacity * flicker * occlusion();
+        col += grain() * 0.05;
+        gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
       }`,
   });
 }
@@ -111,6 +129,7 @@ const G = {
     return new THREE.ShapeGeometry(s);
   })(),
   hit: new THREE.SphereGeometry(0.85, 10, 8),
+  shadow: new THREE.CircleGeometry(0.5, 24),
 };
 const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 const boneMat = () => new THREE.MeshStandardMaterial({ color: 0xcfc6b0, roughness: 0.75, metalness: 0, transparent: true });
@@ -126,7 +145,7 @@ function makeEyes(parts, y, z, spread, size) {
     glow.scale.setScalar(size);
     glow.position.set(sx * spread, y, z);
     const core = new THREE.Mesh(G.eye, parts.track(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true })));
-    core.scale.setScalar(size * 5);
+    core.scale.setScalar(size * 2.6);
     core.position.set(sx * spread, y, z);
     parts.group.add(glow, core);
     parts.eyes.push(glow.material);
@@ -201,7 +220,7 @@ function buildMesh(type) {
   const kind = BUILD[type] || type;
   const parts = {
     t, group: new THREE.Group(), mats: [], ghosts: [], eyes: [], arms: [], wings: [], jaw: null, core: null,
-    track(m) { this.mats.push({ m, base: m.opacity ?? 1 }); if (m.uniforms) this.ghosts.push(m); return m; },
+    track(m) { this.mats.push({ m, base: m.opacity ?? 1 }); if (m.uniforms) this.ghosts.push(m); else patchMaterial(m); return m; },
   };
   const g = parts.group;
 
@@ -246,6 +265,40 @@ function buildMesh(type) {
   return parts;
 }
 
+function buildModelParts(type) {
+  const t = TYPES[type], M = MODEL[type];
+  if (!M) return null;
+  const inst = instance(M.name, M.rimHex ?? t.rim, M.look);
+  if (!inst) return null;
+  const parts = {
+    t, M, group: new THREE.Group(), mats: [], ghosts: [], U: inst.ghosts.slice(), eyes: [], arms: [], wings: [], jaw: null, core: null,
+    mixer: inst.mixer, action: null, modelMats: inst.mats,
+    track(m) { this.mats.push({ m, base: m.opacity ?? 1 }); patchMaterial(m); return m; },
+  };
+  parts.group.add(inst.group);
+  const names = Object.keys(inst.actions);
+  if (names.length) { parts.action = inst.actions[names[0]]; parts.action.play(); parts.action.time = Math.random() * parts.action.getClip().duration; }
+  const e = M.eyes;
+  for (const sx of [-1, 1]) {
+    const glow = new THREE.Sprite(parts.track(new THREE.SpriteMaterial({
+      map: glowTexture(), color: EYE_CALM.clone(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    })));
+    if (e.bone && inst.head) {
+      inst.group.updateMatrixWorld(true);
+      const ws = inst.head.getWorldScale(new THREE.Vector3()).x || 1;
+      glow.position.set(sx * e.x / M.height / ws, e.y / M.height / ws, e.z / M.height / ws);
+      glow.scale.setScalar(e.size / M.height / ws);
+      inst.head.add(glow);
+    } else {
+      glow.position.set(sx * e.x, e.y, e.z);
+      glow.scale.setScalar(e.size);
+      parts.group.add(glow);
+    }
+    parts.eyes.push(glow.material);
+  }
+  return parts;
+}
+
 /* ----------------------------------------------------------- creature */
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3();
@@ -273,17 +326,33 @@ export class Creature {
     this.vel = new THREE.Vector3();
     this.retreatDir = new THREE.Vector3();
 
-    this.parts = buildMesh(this.type);
+    this.parts = buildModelParts(this.type);
+    if (this.parts) {
+      this.model = this.parts.M;
+      this.size = this.model.height * (0.9 + Math.random() * 0.2);
+    } else {
+      this.parts = buildMesh(this.type);
+      this.parts.U = this.parts.ghosts.map((m) => m.uniforms);
+      this.size = scale * this.t.size;
+    }
+    this.U = this.parts.U;
     this.mesh = this.parts.group;
-    this.size = scale * this.t.size;
     this.mesh.scale.setScalar(this.size);
     this.mesh.position.copy(pos);
     this.hitbox = new THREE.Mesh(G.hit, hitMat);
-    this.hitbox.scale.set(0.7, 0.95, 0.7);
+    if (this.model) this.hitbox.scale.fromArray(this.model.hit); else this.hitbox.scale.set(0.7, 0.95, 0.7);
     this.hitbox.userData.creature = this;
     this.mesh.add(this.hitbox);
     this.scene = scene;
     scene.add(this.mesh);
+    if (!this.t.flying) {
+      // soft contact shadow on the real floor, so it reads as being in the room
+      this.shadowMat = patchMaterial(new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, opacity: 0 }));
+      this.shadow = new THREE.Mesh(G.shadow, this.shadowMat);
+      this.shadow.rotation.x = -Math.PI / 2;
+      this.shadow.scale.setScalar(this.model ? Math.max(0.5, this.size * 0.55) : this.size * 1.3);
+      scene.add(this.shadow);
+    }
     this.setAlpha(this.state === 'hidden' ? 0 : 1);
     this.applyMood();
   }
@@ -292,10 +361,9 @@ export class Creature {
   get threatening() { return this.alive && (this.state === 'hunting' || this.state === 'attacking'); }
 
   setAlpha(a) {
-    for (const { m, base } of this.parts.mats) {
-      if (m.uniforms) m.uniforms.uOpacity.value = a;
-      else m.opacity = base * a;
-    }
+    this.alphaNow = a;
+    for (const u of this.U) u.uOpacity.value = a;
+    for (const { m, base } of this.parts.mats) if (!m.uniforms) m.opacity = base * a;
     this.mesh.visible = a > 0.01;
   }
 
@@ -303,7 +371,8 @@ export class Creature {
   applyMood() {
     const k = this.anger;
     for (const e of this.parts.eyes) e.color.copy(EYE_CALM).lerp(EYE_ANGRY, k);
-    for (const m of this.parts.ghosts) m.uniforms.uRim.value.setHex(this.t.rim).lerp(RIM_ANGRY, k * 0.35);
+    const base = (this.model && this.model.rimHex) ?? this.t.rim;
+    for (const u of this.U) u.uRim.value.setHex(base).lerp(RIM_ANGRY, k * 0.35);
   }
 
   /** Returns how strongly the detector picks this creature up (0..1). */
@@ -343,9 +412,9 @@ export class Creature {
         this.timer += dt;
         const k = Math.min(1, this.timer / 0.7);
         this.setAlpha(Math.random() < 0.25 ? 0.2 : k);
-        for (const m of this.parts.ghosts) m.uniforms.uDissolve.value = (1 - k) * 0.9; // materialises out of smoke
+        for (const u of this.U) u.uDissolve.value = (1 - k) * 0.9; // materialises out of smoke
         if (k >= 1) {
-          for (const m of this.parts.ghosts) m.uniforms.uDissolve.value = 0;
+          for (const u of this.U) u.uDissolve.value = 0;
           this.setAlpha(1);
           this.state = 'hunting';
           ctx.sfx.screech(p);
@@ -369,7 +438,7 @@ export class Creature {
       case 'dying': {
         this.timer += dt;
         const k = Math.min(1, this.timer / 0.6);
-        for (const m of this.parts.ghosts) m.uniforms.uDissolve.value = k;
+        for (const u of this.U) u.uDissolve.value = k;
         this.mesh.scale.setScalar(this.size * (1 + k * 0.25));
         this.mesh.position.y += dt * 0.3 * this.size;
         this.setAlpha(1 - k * k);
@@ -392,16 +461,25 @@ export class Creature {
         this.wispT = 0.09;
         tmp.set((Math.random() - 0.5) * 0.6, this.t.flying ? -0.5 : -0.55, (Math.random() - 0.5) * 0.6);
         this.mesh.localToWorld(tmp);
-        ctx.fx.burst(tmp, this.t.rim, 1, 0.12 * this.size + 0.05, this.size * 0.18, 0.9, 1.5);
+        ctx.fx.burst(tmp, this.t.rim, 1, 0.12 * Math.min(this.size, 0.5) + 0.05, Math.min(this.size * 0.18, 0.12), 0.9, 1.5);
       }
     }
 
+    if (this.shadow) {
+      const show = ctx.floorY != null && this.mesh.visible;
+      this.shadow.visible = show;
+      if (show) {
+        const h = p.y - ctx.floorY;
+        this.shadow.position.set(p.x, ctx.floorY + 0.005, p.z);
+        this.shadowMat.opacity = THREE.MathUtils.clamp(0.75 - h * 0.6, 0.12, 0.6) * this.alphaNow;
+      }
+    }
     const fl = this.flash > 0 ? (this.flash -= dt, Math.max(0, this.flash) / 0.1) : 0;
-    for (const m of this.parts.ghosts) m.uniforms.uFlash.value = fl * 0.9;
+    for (const u of this.U) u.uFlash.value = fl * 0.9;
     return signal;
   }
 
-  reach() { return 0.7 + this.size * 0.8; }
+  reach() { return this.model && this.model.reach ? this.model.reach : 0.7 + this.size * 0.8; }
 
   /** Ground spirits: glide toward you at chest height, weaving side to side. */
   stalk(dt, ctx, dist) {
@@ -417,7 +495,10 @@ export class Creature {
     const surge = this.type === 'wraith' ? 0.35 + Math.pow(Math.max(0, Math.sin(this.phase * 2.4)), 3) * 1.6 : 0.9;
     p.addScaledVector(dir, this.t.speed * surge * dt);
     p.y += Math.sin(this.phase * 2) * 0.0015;
-    if (ctx.floorY != null) p.y = Math.max(p.y, ctx.floorY + this.size * 0.75);
+    if (ctx.floorY != null) {
+      if (this.model && this.model.grounded) p.y += (ctx.floorY + this.size * 0.5 - p.y) * Math.min(1, dt * 4); // walks on the real floor
+      else p.y = Math.max(p.y, ctx.floorY + this.size * 0.75);
+    }
     if (dist < this.reach() || d < 0.15) { this.state = 'attacking'; this.attackCd = 0.35; }
   }
 
@@ -459,7 +540,11 @@ export class Creature {
 
   animate(dt) {
     const P = this.parts, ph = this.phase;
-    for (const m of P.ghosts) m.uniforms.uTime.value = ph;
+    for (const u of this.U) u.uTime.value = ph;
+    if (P.mixer) {
+      const rate = { hidden: 0.12, revealing: 0.3, hunting: 0.75, attacking: 1.5, dying: 0.4 }[this.state] ?? 1;
+      P.mixer.update(dt * rate);
+    }
     // arms hang and sway, then claw forward when attacking
     const reach = this.state === 'attacking' || this.lunge > 0 ? 1 : 0;
     P.arms.forEach((a, i) => {
@@ -504,6 +589,8 @@ export class Creature {
     this.alive = false;
     this.scene.remove(this.mesh);
     this.parts.mats.forEach(({ m }) => m.dispose());
+    (this.parts.modelMats || []).forEach((m) => m.dispose());
+    if (this.shadow) { this.scene.remove(this.shadow); this.shadowMat.dispose(); }
   }
 }
 

@@ -1,4 +1,5 @@
 import * as THREE from '../lib/three.module.min.js';
+import { patchMaterial } from './realism.js';
 
 let glow = null;
 /** Soft round white glow, tinted per use. Shared by every sprite in the game. */
@@ -16,6 +17,23 @@ export function glowTexture() {
   glow = new THREE.CanvasTexture(c);
   glow.colorSpace = THREE.SRGBColorSpace;
   return glow;
+}
+
+let shadow = null;
+/** Soft dark blob for contact shadows. */
+export function shadowTexture() {
+  if (shadow) return shadow;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(0,0,0,0.85)');
+  grad.addColorStop(0.5, 'rgba(0,0,0,0.4)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  shadow = new THREE.CanvasTexture(c);
+  return shadow;
 }
 
 let swirl = null;
@@ -55,7 +73,7 @@ export class Fx {
     this.scene = scene;
     this.parts = [];
     for (let i = 0; i < 320; i++) {
-      const m = new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      const m = patchMaterial(new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 0);
       const s = new THREE.Sprite(m);
       s.visible = false;
       s.userData = { vel: new THREE.Vector3(), life: 0, max: 1, size: 0.05 };

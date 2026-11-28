@@ -4,6 +4,8 @@ import { Blaster } from './weapon.js';
 import { Creature, Portal, TYPES } from './creatures.js';
 import { Fx } from './fx.js';
 import { Hud } from './hud.js';
+import { occ, updateDepth, applyLightEstimate, tickGrain } from './realism.js';
+import { loadModels } from './models.js';
 
 /* ------------------------------------------------------------------ setup */
 
@@ -20,7 +22,13 @@ scene.add(camera);
 // "head" follows the phone's pose every frame. The blaster hangs off it.
 const head = new THREE.Object3D();
 scene.add(head);
-scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x302040, 1.3));
+const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x302040, 1.3);
+scene.add(hemi);
+const probe = new THREE.LightProbe();
+probe.intensity = 0;
+scene.add(probe);
+occ.uNear.value = camera.near;
+occ.uFar.value = camera.far;
 const sun = new THREE.DirectionalLight(0xffffff, 1.2);
 sun.position.set(1, 3, 2);
 scene.add(sun);
@@ -63,7 +71,7 @@ const game = {
   firing: false,
 };
 
-const xr = { session: null, refSpace: null, viewerSpace: null, hitSources: [], planeTick: 0 };
+const xr = { session: null, refSpace: null, viewerSpace: null, hitSources: [], planeTick: 0, depth: false, lightProbe: null };
 const preview = { room: null, yaw: 0, pitch: 0, keys: {}, dragging: false, lx: 0, ly: 0 };
 
 /* ------------------------------------------------------------------ menu */
@@ -83,6 +91,8 @@ document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', ()
   let ok = false;
   try { ok = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-ar'); } catch (e) { ok = false; }
   if (ok) {
+    btnAR.textContent = 'Loading creatures…';
+    await loadModels();
     btnAR.disabled = false;
     btnAR.textContent = 'Start AR';
   } else {
@@ -93,6 +103,8 @@ document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', ()
   }
 })();
 
+const btnPreview = document.getElementById('btn-preview');
+const models = loadModels((k) => { btnPreview.textContent = k < 1 ? `Loading creatures… ${Math.round(k * 100)}%` : 'Try preview (no camera)'; });
 btnAR.addEventListener('click', startAR);
 document.getElementById('btn-preview').addEventListener('click', startPreview);
 document.getElementById('btn-reload').addEventListener('click', (e) => { e.stopPropagation(); blaster.reload(); });
@@ -113,8 +125,9 @@ async function startAR() {
   note.classList.remove('err');
   try {
     const session = await navigator.xr.requestSession('immersive-ar', {
-      optionalFeatures: ['hit-test', 'dom-overlay', 'plane-detection', 'local-floor'],
+      optionalFeatures: ['hit-test', 'dom-overlay', 'plane-detection', 'local-floor', 'depth-sensing', 'light-estimation'],
       domOverlay: { root: document.getElementById('overlay') },
+      depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] },
     });
     renderer.xr.setReferenceSpaceType('local');
     await renderer.xr.setSession(session);
@@ -129,6 +142,11 @@ async function startAR() {
           xr.hitSources.push(await session.requestHitTestSource({ space: xr.viewerSpace, offsetRay }));
         } catch (e) { /* some rays may be refused; the rest still work */ }
       }
+    }
+    xr.depth = !!session.depthUsage;
+    xr.lightProbe = null;
+    if (session.requestLightProbe) {
+      try { xr.lightProbe = await session.requestLightProbe(); } catch (e) { xr.lightProbe = null; }
     }
     session.addEventListener('selectstart', triggerDown);
     session.addEventListener('selectend', triggerUp);
@@ -147,6 +165,12 @@ function onSessionEnd() {
   xr.hitSources.forEach((s) => s.cancel && s.cancel());
   xr.session = null;
   xr.hitSources = [];
+  xr.depth = false;
+  xr.lightProbe = null;
+  occ.uDepthOn.value = 0;
+  probe.intensity = 0;
+  hemi.intensity = 1.3;
+  occ.uExposure.value = 1;
   game.ar = false;
   toMenu();
 }
@@ -156,6 +180,10 @@ function readAR(frame) {
   if (pose) {
     head.matrix.fromArray(pose.transform.matrix);
     head.matrix.decompose(head.position, head.quaternion, head.scale);
+    if (xr.depth) updateDepth(frame, pose.views[0], xr.session);
+  }
+  if (xr.lightProbe) {
+    try { applyLightEstimate(frame.getLightEstimate(xr.lightProbe), { probe, sun, hemi }); } catch (e) { /* estimate not ready yet */ }
   }
   if (game.mode !== 'indoor') return;
   for (const src of xr.hitSources) {
@@ -227,8 +255,9 @@ function previewSurfaces() {
   for (let i = 0; i < 8; i++) addSurface(new THREE.Vector3((Math.random() - 0.5) * 7, 0.4 + Math.random() * 1.6, -4), new THREE.Vector3(0, 0, 1));
 }
 
-function startPreview() {
+async function startPreview() {
   sfx.init();
+  await models;
   game.ar = false;
   scene.background = new THREE.Color(game.mode === 'indoor' ? 0x0a0c14 : 0x101a33);
   if (!preview.room) preview.room = buildPreviewRoom();
@@ -442,7 +471,7 @@ function tryFire() {
   if (!hit) return;
   const c = hit.object.userData.creature;
   const killed = c.hurt(dir);
-  const s = Math.max(0.03, c.size * 0.25);
+  const s = THREE.MathUtils.clamp(c.size * 0.25, 0.03, 0.12);
   fx.burst(hit.point, c.t.rim, killed ? 26 : 8, killed ? 2.5 * c.size + 0.6 : 1.2 * c.size + 0.3, s);
   hud.hit(killed);
   if (killed) {
@@ -462,6 +491,7 @@ const ctx = { head: new THREE.Vector3(), fwd: new THREE.Vector3(), fwdFlat: new 
 
 renderer.setAnimationLoop((time, frame) => {
   const dt = Math.min(0.05, clock.getDelta());
+  tickGrain(time / 1000);
   if (game.ar && frame) readAR(frame);
   else if (game.state !== 'menu') readPreview(dt);
   head.updateMatrixWorld();

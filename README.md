@@ -35,6 +35,25 @@ pick Indoors or Outdoors, and tap **Start AR**. Allow camera access.
 
 Eyes glow cyan when a creature is first detected and turn red when it turns hostile.
 
+### Realism features (AR mode)
+
+- **Depth occlusion**: uses WebXR depth sensing (ARCore Depth) so creatures are hidden behind real furniture.
+- **Room lighting**: WebXR light estimation drives the scene lights and ghost brightness.
+- **Camera matching**: grain, flicker and partial see-through on every creature, plus soft contact shadows on the floor.
+
+### 3D model credits (CC BY 4.0)
+
+All models were downloaded from public repositories that redistribute them under their original licence,
+then simplified (fewer triangles, smaller textures) and restyled with a ghost shader. Full licence text in `assets/licenses/`.
+
+| Used as | Model | Author | Source |
+| --- | --- | --- | --- |
+| Wraith | Terrifying Hooded Horror Woman | PurplePoint | https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd |
+| Revenant, Shade | Human Skull | Sergey Egelsky | https://sketchfab.com/3d-models/human-skull-b0251e48e906418ebae34b7f811ca065 |
+| Gate Warden | Grim Reaper Faceless Death Black Wings Poly | Pigcraft | https://sketchfab.com/3d-models/grim-reaper-faceless-death-black-wings-poly-aedbff3928964abb9ebabfdc94c9f435 |
+
+If a model fails to load, the game falls back to the procedural creatures.
+
 | File | What it does |
 | --- | --- |
 | `src/main.js` | AR session, room mapping, waves, shooting, game loop |
