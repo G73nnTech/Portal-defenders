@@ -6,6 +6,7 @@ import { Fx } from './fx.js';
 import { Hud } from './hud.js';
 import { occ, updateDepth, applyLightEstimate, tickGrain } from './realism.js';
 import { loadModels } from './models.js';
+import { Recorder, MAX_SECONDS } from './recorder.js';
 
 /* ------------------------------------------------------------------ setup */
 
@@ -38,6 +39,10 @@ const hud = new Hud();
 const fx = new Fx(scene);
 const blaster = new Blaster(sfx);
 const projInv = new THREE.Matrix4();
+const recorder = new Recorder({
+  renderer, scene, sfx, blaster,
+  getHud: () => ({ wave: game.wave, score: game.score, hurt: hud.dmg }),
+});
 
 /** World position just in front of the drawn blaster's barrel tip, so tracers leave the gun. */
 function tipWorld(out) {
@@ -71,7 +76,7 @@ const game = {
   firing: false,
 };
 
-const xr = { session: null, refSpace: null, viewerSpace: null, hitSources: [], planeTick: 0, depth: false, lightProbe: null };
+const xr = { session: null, refSpace: null, viewerSpace: null, hitSources: [], planeTick: 0, depth: false, lightProbe: null, binding: null, frame: null, view: null };
 const preview = { room: null, yaw: 0, pitch: 0, keys: {}, dragging: false, lx: 0, ly: 0 };
 
 /* ------------------------------------------------------------------ menu */
@@ -111,6 +116,73 @@ document.getElementById('btn-reload').addEventListener('click', (e) => { e.stopP
 document.getElementById('btn-again').addEventListener('click', (e) => { e.stopPropagation(); beginGame(); });
 document.getElementById('btn-quit').addEventListener('click', (e) => { e.stopPropagation(); exitGame(); });
 document.getElementById('btn-exit').addEventListener('click', (e) => { e.stopPropagation(); exitGame(); });
+
+/* ------------------------------------------------------------------ clip recorder */
+
+const btnRec = document.getElementById('btn-rec');
+const btnVoice = document.getElementById('btn-voice');
+const clipBox = document.getElementById('clip-box');
+const clipVideo = document.getElementById('clip-video');
+const btnShareOver = document.getElementById('btn-share-over');
+const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+if (!recorder.supported) btnRec.hidden = true;
+
+btnVoice.addEventListener('click', async () => {
+  const on = btnVoice.getAttribute('aria-pressed') === 'true';
+  if (on) recorder.disableMic();
+  else if (!(await recorder.enableMic())) {
+    note.textContent = 'Microphone was blocked. Allow it in Chrome site settings to add your voice.';
+    return;
+  }
+  btnVoice.setAttribute('aria-pressed', String(!on));
+  btnVoice.querySelector('b').textContent = on ? 'Off' : 'On';
+});
+
+function toggleRecording() {
+  if (recorder.active) { stopRecording(); return; }
+  sfx.init();
+  if (!recorder.start()) return;
+  btnRec.classList.add('on');
+  hud.message('RECORDING', recorder.mic ? 'Game sound and your voice. Up to 1 minute.' : 'Game sound only. Up to 1 minute.', 1.6);
+}
+
+async function stopRecording(quiet) {
+  if (!recorder.active) return;
+  btnRec.classList.remove('on');
+  btnRec.querySelector('span').textContent = 'REC';
+  const clip = await recorder.stop();
+  if (!clip || !clip.blob.size) return;
+  clipVideo.src = clip.url;
+  clipBox.hidden = false;
+  btnShareOver.hidden = false;
+  if (!quiet && game.state !== 'menu' && game.state !== 'over') hud.message('CLIP SAVED', 'Share it from the menu or the end screen.', 2.5);
+}
+
+async function shareClip() {
+  const clip = recorder.clip;
+  if (!clip) return;
+  const file = new File([clip.blob], clip.name, { type: clip.type.split(';')[0] });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Portal Defenders', text: 'Look what I found in my room 👻' }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  saveClip();
+}
+
+function saveClip() {
+  const clip = recorder.clip;
+  if (!clip) return;
+  const a = document.createElement('a');
+  a.href = clip.url; a.download = clip.name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+btnRec.addEventListener('click', (e) => { e.stopPropagation(); toggleRecording(); });
+document.getElementById('btn-share').addEventListener('click', shareClip);
+document.getElementById('btn-save').addEventListener('click', saveClip);
+btnShareOver.addEventListener('click', (e) => { e.stopPropagation(); shareClip(); });
+
 // Taps on HUD buttons must not also fire the blaster in AR.
 document.querySelectorAll('.ui-btn').forEach((b) => b.addEventListener('beforexrselect', (e) => e.preventDefault()));
 
@@ -125,7 +197,7 @@ async function startAR() {
   note.classList.remove('err');
   try {
     const session = await navigator.xr.requestSession('immersive-ar', {
-      optionalFeatures: ['hit-test', 'dom-overlay', 'plane-detection', 'local-floor', 'depth-sensing', 'light-estimation'],
+      optionalFeatures: ['hit-test', 'dom-overlay', 'plane-detection', 'local-floor', 'depth-sensing', 'light-estimation', 'camera-access'],
       domOverlay: { root: document.getElementById('overlay') },
       depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] },
     });
@@ -142,6 +214,10 @@ async function startAR() {
           xr.hitSources.push(await session.requestHitTestSource({ space: xr.viewerSpace, offsetRay }));
         } catch (e) { /* some rays may be refused; the rest still work */ }
       }
+    }
+    xr.binding = null;
+    if (window.XRWebGLBinding) {
+      try { xr.binding = new XRWebGLBinding(session, renderer.getContext()); } catch (e) { xr.binding = null; }
     }
     xr.depth = !!session.depthUsage;
     xr.lightProbe = null;
@@ -162,6 +238,8 @@ async function startAR() {
 }
 
 function onSessionEnd() {
+  stopRecording(true);
+  xr.binding = null;
   xr.hitSources.forEach((s) => s.cancel && s.cancel());
   xr.session = null;
   xr.hitSources = [];
@@ -177,6 +255,7 @@ function onSessionEnd() {
 
 function readAR(frame) {
   const pose = frame.getViewerPose(xr.refSpace);
+  xr.view = pose ? pose.views[0] : null;
   if (pose) {
     head.matrix.fromArray(pose.transform.matrix);
     head.matrix.decompose(head.position, head.quaternion, head.scale);
@@ -341,6 +420,7 @@ function clearWorld() {
 }
 
 function toMenu() {
+  stopRecording(true);
   clearWorld();
   setState('menu');
   sfx.setHum(0, 0);
@@ -438,6 +518,7 @@ function damage(amount) {
     game.firing = false;
     sfx.gameOver();
     hud.gameOver(game.score, game.wave);
+    if (recorder.active) setTimeout(() => stopRecording(true), 2500); // keep the final moment in the clip
   }
 }
 
@@ -502,6 +583,14 @@ renderer.setAnimationLoop((time, frame) => {
   blaster.update(dt);
   hud.update(dt);
   renderer.render(scene, camera);
+
+  if (recorder.active) {
+    const xrInfo = game.ar && frame && xr.view ? { frame, view: xr.view, binding: xr.binding, session: xr.session } : null;
+    recorder.capture(xrInfo, game.ar ? null : renderer.domElement);
+    const s = recorder.seconds;
+    btnRec.querySelector('span').textContent = `${fmtTime(s)} / ${fmtTime(MAX_SECONDS)}`;
+    if (s >= MAX_SECONDS) stopRecording();
+  }
 });
 
 function tick(dt) {

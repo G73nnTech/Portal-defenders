@@ -150,3 +150,24 @@ button.ghost { border: 1px solid #2a3344; color: var(--ink); background: transpa
 #over p { color: var(--dim); font-size: 16px; }
 
 .credits { margin: 6px 0 0; max-width: 360px; font-size: 10.5px; line-height: 1.4; color: #6f8293; }
+
+/* ---------- Clip recorder ---------- */
+.rec {
+  position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 46px); right: 12px; height: 36px; padding: 0 12px;
+  display: flex; align-items: center; gap: 7px; border-radius: 18px; border: 1px solid #ffffff33; background: #00000066;
+  color: var(--ink); font: inherit; font-size: 13px; font-weight: 800; letter-spacing: 1px; font-variant-numeric: tabular-nums;
+}
+.rec i { width: 12px; height: 12px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+.rec.on { border-color: var(--danger); background: #3a0612cc; }
+.rec.on i { border-radius: 2px; animation: rec-pulse 1s ease-in-out infinite; }
+@keyframes rec-pulse { 50% { opacity: .35; } }
+.toggle {
+  width: 100%; max-width: 380px; padding: 11px 12px; border-radius: 14px; border: 1px dashed #2a3344; background: transparent;
+  color: var(--dim); font: inherit; font-size: 14px; cursor: pointer;
+}
+.toggle[aria-pressed="true"] { border-style: solid; border-color: var(--cyan); color: var(--ink); }
+.toggle[aria-pressed="true"] b { color: var(--cyan); }
+#clip-box { width: 100%; max-width: 380px; display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 14px; background: #ffffff0d; border: 1px solid #2a3344; }
+#clip-video { width: 64px; height: 114px; object-fit: cover; border-radius: 8px; background: #000; flex: none; }
+.clip-actions { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+button.small { padding: 11px; font-size: 15px; }

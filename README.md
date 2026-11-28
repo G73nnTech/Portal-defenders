@@ -14,6 +14,16 @@ pick Indoors or Outdoors, and tap **Start AR**. Allow camera access.
 - Tap to shoot, hold for rapid fire. Tap RELOAD (or keep firing when empty).
 - Red arrows point at attackers off screen; cyan arrows point at hidden signals.
 
+### Recording clips
+
+Tap **REC** (top right, under ✕) to record up to 1 minute; tap again to stop early. The clip is a
+9:16 video with the creatures, the blaster, the score and the game sound. Turn on
+**Record my voice in clips** on the start screen to add your microphone too (Chrome asks for the mic
+there, because it can't ask once AR is running). Share or save the clip from the start screen or the
+end screen. In AR the clip includes the camera picture only when Chrome grants WebXR raw camera
+access; if your phone doesn't, Android's own screen recorder (Quick Settings, sound set to
+"Media and mic") captures everything.
+
 **Try preview** runs without a camera on any device (drag to look, tap to shoot, WASD to move, R to reload).
 
 ## How it is built
@@ -61,6 +71,7 @@ If a model fails to load, the game falls back to the procedural creatures.
 | `src/weapon.js` | Blaster rules (ammo, fire rate, reload) and its SVG animations |
 | `src/audio.js` | Synthesised positional sound |
 | `src/fx.js` | Particles and laser tracers |
+| `src/recorder.js` | Clip recorder: rebuilds each frame (camera + creatures + HUD) and mixes game sound with your mic |
 | `src/hud.js`, `src/style.css` | On-screen HUD and menus |
 
 Run locally with any static server, e.g. `python3 -m http.server`, then open `http://localhost:8000`.
