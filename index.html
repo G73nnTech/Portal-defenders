@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#07080d">
+  <title>Portal Defenders</title>
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <div id="stage"></div>
+
+  <div id="overlay">
+    <!-- Start menu -->
+    <section id="menu" class="panel">
+      <div class="logo">
+        <div class="logo-ring"></div>
+        <h1>PORTAL<br>DEFENDERS</h1>
+      </div>
+      <p class="tagline">They are already here. Your eyes can't see them. Your phone can.</p>
+
+      <div class="mode-pick" role="radiogroup" aria-label="Where are you playing?">
+        <button class="mode on" data-mode="indoor" role="radio" aria-checked="true">
+          <strong>Indoors</strong><span>Small creatures hide in your room</span>
+        </button>
+        <button class="mode" data-mode="outdoor" role="radio" aria-checked="false">
+          <strong>Outdoors</strong><span>Portals tear open in the sky</span>
+        </button>
+      </div>
+
+      <button id="btn-ar" class="primary" disabled>Checking AR support…</button>
+      <button id="btn-preview" class="ghost">Try preview (no camera)</button>
+      <p id="menu-note" class="note"></p>
+    </section>
+
+    <!-- In-game HUD -->
+    <section id="hud" hidden>
+      <div class="scanlines"></div>
+      <div id="vignette"></div>
+      <div id="cracks"></div>
+      <div id="damage"></div>
+
+      <div class="top">
+        <div class="stat"><span class="label">WAVE</span><span id="wave">1</span></div>
+        <div class="detector">
+          <span class="label">SIGNAL</span>
+          <div class="meter"><div id="meter-fill"></div></div>
+        </div>
+        <div class="stat right"><span class="label">SCORE</span><span id="score">0</span></div>
+      </div>
+
+      <div id="threat-left" class="threat left">◀</div>
+      <div id="threat-right" class="threat right">▶</div>
+      <div id="hint-left" class="hint left">◁</div>
+      <div id="hint-right" class="hint right">▷</div>
+
+      <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+      <div id="hitmark"></div>
+
+      <div id="message"><h2 id="msg-title"></h2><p id="msg-sub"></p><div id="msg-bar"><div id="msg-bar-fill"></div></div></div>
+
+      <div class="bottom">
+        <div class="health">
+          <span class="label">LENS</span>
+          <div class="meter"><div id="health-fill"></div></div>
+        </div>
+        <div class="ammo-box">
+          <span id="ammo">12</span><span class="ammo-max">/ 12</span>
+          <button id="btn-reload" class="ui-btn">RELOAD</button>
+        </div>
+      </div>
+      <button id="btn-exit" class="ui-btn exit" aria-label="Exit">✕</button>
+    </section>
+
+    <!-- Game over -->
+    <section id="over" class="panel" hidden>
+      <h2>LENS SHATTERED</h2>
+      <p id="over-stats"></p>
+      <button id="btn-again" class="primary ui-btn">Play again</button>
+      <button id="btn-quit" class="ghost ui-btn">Exit</button>
+    </section>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

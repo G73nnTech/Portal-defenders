@@ -1,0 +1,35 @@
+# Portal Defenders (AR prototype)
+
+A browser-based augmented reality shooter test. Your phone camera "detects" invisible
+creatures hiding in your room; once revealed they turn hostile and attack, and you fight
+back with an on-screen blaster. Outdoors, portals tear open in the sky and release swarms.
+
+## Play
+
+Open the GitHub Pages link in **Chrome on an ARCore Android phone** (tested target: Galaxy S24 FE),
+pick Indoors or Outdoors, and tap **Start AR**. Allow camera access.
+
+- Sweep the phone slowly so it can map the floor and furniture.
+- The SIGNAL meter rises when you point near a hidden creature. Hold your aim on it to reveal it.
+- Tap to shoot, hold for rapid fire. Tap RELOAD (or keep firing when empty).
+- Red arrows point at attackers off screen; cyan arrows point at hidden signals.
+
+**Try preview** runs without a camera on any device (drag to look, tap to shoot, WASD to move, R to reload).
+
+## How it is built
+
+- Plain HTML + JavaScript, no build step. 3D with [three.js](https://threejs.org) r160 (vendored in `lib/`).
+- WebXR `immersive-ar` with hit-test (and plane detection where available) for room mapping.
+- All creature, portal and weapon art is original and procedural; all sound is synthesised with Web Audio.
+
+| File | What it does |
+| --- | --- |
+| `src/main.js` | AR session, room mapping, waves, shooting, game loop |
+| `src/creatures.js` | Creature types and behaviour, sky portals |
+| `src/weapon.js` | The blaster model, firing, recoil, reload |
+| `src/audio.js` | Synthesised positional sound |
+| `src/fx.js` | Particles and laser tracers |
+| `src/hud.js`, `src/style.css` | On-screen HUD and menus |
+
+Run locally with any static server, e.g. `python3 -m http.server`, then open `http://localhost:8000`.
+AR itself needs HTTPS, which GitHub Pages provides.
