@@ -78,20 +78,43 @@ button.ghost { border: 1px solid #2a3344; color: var(--ink); background: transpa
 #meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--magenta)); box-shadow: 0 0 12px var(--magenta); transition: width .08s; }
 #health-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff4d6d, #ffd166, #37f2ff); background-size: 300% 100%; background-position: 100% 0; transition: width .2s; }
 .bottom {
-  position: absolute; left: 0; right: 0; bottom: 0; padding: 0 16px max(18px, env(safe-area-inset-bottom));
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; pointer-events: none;
+  position: absolute; left: 0; bottom: 0; padding: 0 16px max(18px, env(safe-area-inset-bottom));
+  width: 48%; max-width: 230px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; pointer-events: none;
 }
-.health { width: 40%; max-width: 200px; display: flex; flex-direction: column; gap: 4px; }
-.ammo-box { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.health { display: flex; flex-direction: column; gap: 4px; }
+.ammo-box { display: flex; align-items: baseline; gap: 6px; }
 #ammo { font-size: 38px; font-weight: 800; text-shadow: 0 0 14px var(--cyan); font-variant-numeric: tabular-nums; }
 #ammo.low { color: var(--danger); text-shadow: 0 0 14px var(--danger); }
 .ammo-max { color: var(--dim); font-weight: 600; }
 .ui-btn { pointer-events: auto; }
 #btn-reload {
-  width: 100%; margin-top: 6px; padding: 12px 18px; border-radius: 12px; border: 1px solid var(--cyan); background: #04202acc;
+  padding: 12px 18px; border-radius: 12px; border: 1px solid var(--cyan); background: #04202acc;
   color: var(--ink); font: inherit; font-weight: 800; letter-spacing: 2px; font-size: 13px;
 }
 #btn-reload.busy { opacity: .5; }
+
+/* Blaster: drawn artwork pinned to the lower right, animated with CSS */
+#blaster {
+  position: absolute; right: -7vw; bottom: -2vh; width: min(70vw, 400px); height: auto; pointer-events: none;
+  transform-origin: 85% 90%; filter: drop-shadow(0 6px 10px rgba(0,0,0,.45));
+}
+#gun-body { transform-box: view-box; transform-origin: 80% 85%; animation: gun-idle 3.2s ease-in-out infinite; }
+@keyframes gun-idle { 50% { transform: translate(2px, 4px) rotate(.6deg); } }
+#blaster.fire #gun-body { animation: gun-recoil .14s ease-out; }
+@keyframes gun-recoil { 30% { transform: translate(10px, 14px) rotate(2.5deg); } }
+#blaster.reloading #gun-body { animation: gun-reload 1.4s ease-in-out; }
+@keyframes gun-reload {
+  25% { transform: translate(40px, 120px) rotate(-18deg); }
+  55% { transform: translate(44px, 126px) rotate(-22deg); }
+  65% { transform: translate(40px, 118px) rotate(-16deg); }
+  100% { transform: none; }
+}
+#gun-flash { opacity: 0; transform-box: fill-box; transform-origin: center; }
+#blaster.fire #gun-flash { animation: gun-flash .09s linear; }
+@keyframes gun-flash { 0% { opacity: 1; transform: scale(.7) rotate(0); } 100% { opacity: 0; transform: scale(1.3) rotate(25deg); } }
+#gun-channel, #gun-cell { transition: opacity .2s, stroke-dashoffset .2s; }
+.gun-coil { transition: stroke-width .1s; }
+#blaster.fire .gun-coil { stroke: #e8feff; stroke-width: 5; }
 .exit {
   position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 36px; height: 36px; border-radius: 50%;
   border: 1px solid #ffffff33; background: #00000066; color: var(--ink); font-size: 16px;

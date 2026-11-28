@@ -20,13 +20,26 @@ pick Indoors or Outdoors, and tap **Start AR**. Allow camera access.
 
 - Plain HTML + JavaScript, no build step. 3D with [three.js](https://threejs.org) r160 (vendored in `lib/`).
 - WebXR `immersive-ar` with hit-test (and plane detection where available) for room mapping.
-- All creature, portal and weapon art is original and procedural; all sound is synthesised with Web Audio.
+- All creature, portal and weapon art is original: creatures are procedural 3D with a custom "ghost" shader
+  (dark see-through body, glowing rim, torn fluttering hem, burn-away death); the blaster is a drawn SVG overlay.
+  All sound is synthesised with Web Audio.
+
+### The cast
+
+| Creature | Where | Behaviour |
+| --- | --- | --- |
+| Wraith | Indoors | Small hooded spirit with a void for a face and bone claws. Glides in bursts. |
+| Revenant | Indoors | Horned skull under a ragged hood. Slow, takes 3 hits. |
+| Shade | Outdoors | Bone-winged skull spirit with a smoky tail. Swarms out of sky portals. |
+| Gate Warden | Outdoors, from wave 2 | Giant horned, winged boss with a burning core. 14 hits. |
+
+Eyes glow cyan when a creature is first detected and turn red when it turns hostile.
 
 | File | What it does |
 | --- | --- |
 | `src/main.js` | AR session, room mapping, waves, shooting, game loop |
 | `src/creatures.js` | Creature types and behaviour, sky portals |
-| `src/weapon.js` | The blaster model, firing, recoil, reload |
+| `src/weapon.js` | Blaster rules (ammo, fire rate, reload) and its SVG animations |
 | `src/audio.js` | Synthesised positional sound |
 | `src/fx.js` | Particles and laser tracers |
 | `src/hud.js`, `src/style.css` | On-screen HUD and menus |

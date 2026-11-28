@@ -59,6 +59,14 @@
 
       <div id="message"><h2 id="msg-title"></h2><p id="msg-sub"></p><div id="msg-bar"><div id="msg-bar-fill"></div></div></div>
 
+      <svg id="blaster" viewBox="0 0 340 400" aria-hidden="true"><defs>
+<linearGradient id="bl-top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5c6880"/><stop offset="1" stop-color="#2c3342"/></linearGradient>
+<linearGradient id="bl-side" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#262c38"/><stop offset="1" stop-color="#11141b"/></linearGradient>
+<linearGradient id="bl-grip" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d2028"/><stop offset="1" stop-color="#0a0b0f"/></linearGradient>
+<radialGradient id="bl-flash"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#9ff8ff" stop-opacity=".8"/><stop offset="1" stop-color="#37f2ff" stop-opacity="0"/></radialGradient>
+<filter id="bl-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs><g id="gun-body"><polygon points="219.5,311.5 184.5,260.5 330.0,330.0 345.0,410.0 250.0,410.0" fill="url(#bl-grip)" /><polygon points="218.6,304.3 190.0,263.9 318.0,335.0 300.0,345.0" fill="#0c0e13" /><polygon points="285.2,312.7 163.2,173.8 186.6,154.1 326.9,277.7" fill="url(#bl-top)" /><polygon points="228.8,360.0 131.5,200.4 163.2,173.8 285.2,312.7" fill="url(#bl-side)" /><polyline points="285.2,312.7 163.2,173.8" stroke="#7d8aa3" stroke-width="1.5" fill="none" opacity=".7"/><polygon points="326.9,277.7 228.8,360.0 237.7,360.6 325.9,286.6" fill="#1a1e27" /><line x1="196.4" y1="306.8" x2="280.1" y2="236.5" stroke="#0b0d12" stroke-width="2" opacity=".8"/><line x1="167.2" y1="258.9" x2="238.0" y2="199.5" stroke="#0b0d12" stroke-width="2" opacity=".8"/><line x1="292.4" y1="274.5" x2="180.1" y2="167.7" stroke="#062a33" stroke-width="9" stroke-linecap="round"/><line id="gun-channel" x1="292.4" y1="274.5" x2="180.1" y2="167.7" stroke="#37f2ff" stroke-width="4" stroke-linecap="round" filter="url(#bl-glow)"/><line x1="227.1" y1="313.2" x2="160.9" y2="215.9" stroke="#05070a" stroke-width="16" stroke-linecap="round"/><line id="gun-cell" x1="227.1" y1="313.2" x2="160.9" y2="215.9" stroke="#37f2ff" stroke-width="9" stroke-linecap="round" stroke-dasharray="117.7 117.7" stroke-dashoffset="0" data-len="117.7" filter="url(#bl-glow)"/><polygon points="169.3,184.8 84.9,86.6 95.3,78.0 189.9,167.4" fill="url(#bl-top)" /><polygon points="144.0,206.0 72.3,97.2 84.9,86.6 169.3,184.8" fill="url(#bl-side)" /><polygon points="79.3,99.4 57.1,69.8 70.9,58.2 96.2,85.2" fill="#1a1e27" /><line x1="137.2" y1="195.6" x2="161.2" y2="175.4" stroke="#0b0d12" stroke-width="2.5"/><line x1="130.3" y1="185.3" x2="153.2" y2="166.1" stroke="#0b0d12" stroke-width="2.5"/><ellipse class="gun-coil" cx="143.2" cy="158.4" rx="10.8" ry="30.3" transform="rotate(-130.0 143.2 158.4)" fill="none" stroke="#37f2ff" stroke-width="3.5" filter="url(#bl-glow)"/><ellipse class="gun-coil" cx="123.4" cy="134.8" rx="9.3" ry="26.1" transform="rotate(-130.0 123.4 134.8)" fill="none" stroke="#37f2ff" stroke-width="3.5" filter="url(#bl-glow)"/><ellipse class="gun-coil" cx="103.6" cy="111.2" rx="7.8" ry="21.9" transform="rotate(-130.0 103.6 111.2)" fill="none" stroke="#37f2ff" stroke-width="3.5" filter="url(#bl-glow)"/><ellipse cx="64.0" cy="64.0" rx="5" ry="10" transform="rotate(-130.0 64.0 64.0)" fill="#bffaff" stroke="#37f2ff" stroke-width="2" filter="url(#bl-glow)"/><line x1="235.5" y1="209.7" x2="217.4" y2="192.7" stroke="#2a2f3b" stroke-width="10" stroke-linecap="round"/><circle cx="226.4" cy="201.2" r="3.5" fill="#ff3af2" filter="url(#bl-glow)"/><g id="gun-flash"><circle cx="54.1" cy="52.2" r="44" fill="url(#bl-flash)"/><polygon points="98.5,64.1 65.4,63.5 66.0,96.6 50.0,67.7 21.6,84.7 38.6,56.3 9.7,40.3 42.8,40.9 42.2,7.8 58.2,36.7 86.6,19.7 69.6,48.1" fill="#e8feff" opacity=".9"/></g><circle id="gun-tip" cx="54.1" cy="52.2" r="1" fill="none"/></g></svg>
+
       <div class="bottom">
         <div class="health">
           <span class="label">LENS</span>
@@ -66,8 +74,8 @@
         </div>
         <div class="ammo-box">
           <span id="ammo">12</span><span class="ammo-max">/ 12</span>
-          <button id="btn-reload" class="ui-btn">RELOAD</button>
         </div>
+        <button id="btn-reload" class="ui-btn">RELOAD</button>
       </div>
       <button id="btn-exit" class="ui-btn exit" aria-label="Exit">✕</button>
     </section>

@@ -54,7 +54,7 @@ export class Fx {
   constructor(scene) {
     this.scene = scene;
     this.parts = [];
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 320; i++) {
       const m = new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
       const s = new THREE.Sprite(m);
       s.visible = false;
@@ -78,13 +78,13 @@ export class Fx {
     this.nextT = 0;
   }
 
-  burst(pos, color, count = 12, speed = 1.5, size = 0.05, life = 0.6) {
+  burst(pos, color, count = 12, speed = 1.5, size = 0.05, life = 0.6, rise = 0) {
     for (let i = 0; i < count; i++) {
       const s = this.parts[this.next];
       this.next = (this.next + 1) % this.parts.length;
       s.position.copy(pos);
       s.material.color.set(color);
-      s.userData.vel.set(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.4 + Math.random()));
+      s.userData.vel.set(Math.random() - 0.5, Math.random() - 0.3 + rise, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.4 + Math.random()));
       s.userData.life = s.userData.max = life * (0.6 + Math.random() * 0.6);
       s.userData.size = size * (0.6 + Math.random() * 0.8);
       s.visible = true;

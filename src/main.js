@@ -24,15 +24,22 @@ scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x302040, 1.3));
 const sun = new THREE.DirectionalLight(0xffffff, 1.2);
 sun.position.set(1, 3, 2);
 scene.add(sun);
-const gunLight = new THREE.PointLight(0xbfefff, 1.5, 1.5);
-gunLight.position.set(0.05, 0.05, -0.1);
-head.add(gunLight);
 
 const sfx = new Sfx();
 const hud = new Hud();
 const fx = new Fx(scene);
 const blaster = new Blaster(sfx);
-head.add(blaster.group);
+const projInv = new THREE.Matrix4();
+
+/** World position just in front of the drawn blaster's barrel tip, so tracers leave the gun. */
+function tipWorld(out) {
+  const t = blaster.tipScreen();
+  const cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+  projInv.copy(cam.projectionMatrix).invert();
+  out.set((t.x / window.innerWidth) * 2 - 1, -((t.y / window.innerHeight) * 2 - 1), 0.5).applyMatrix4(projInv);
+  out.multiplyScalar(-0.35 / out.z);
+  return head.localToWorld(out);
+}
 
 const UP = new THREE.Vector3(0, 1, 0);
 const raycaster = new THREE.Raycaster();
@@ -324,7 +331,7 @@ function startWave() {
     const cap = THREE.MathUtils.clamp(Math.floor(area / 2.5), 2, 8);
     const count = Math.min(cap, 1 + game.wave);
     // creature size follows the size of the room: about 16 cm in a small room, up to 32 cm in a big one
-    const scale = THREE.MathUtils.clamp(0.14 + area * 0.006, 0.16, 0.32);
+    const scale = THREE.MathUtils.clamp(0.16 + area * 0.006, 0.2, 0.34);
     for (let i = 0; i < count; i++) {
       const type = (game.wave >= 2 && i === 0) || (game.wave >= 4 && i % 3 === 0) ? 'lurker' : 'crawler';
       game.creatures.push(new Creature(type, pickSpawn(scale), scale, scene));
@@ -383,11 +390,11 @@ function pickSpawn(scale) {
 }
 
 function spawnFromPortal(type, pos) {
-  const scale = type === 'guardian' ? 0.6 : 0.5;
+  const scale = type === 'guardian' ? 0.75 : 0.6;
   const c = new Creature(type, pos, scale, scene);
   c.vel.subVectors(head.position, pos).normalize().multiplyScalar(2);
   game.creatures.push(c);
-  fx.burst(pos, TYPES[type].color, 10, 3, 0.4);
+  fx.burst(pos, TYPES[type].rim, 10, 3, 0.4);
 }
 
 function damage(amount) {
@@ -431,12 +438,12 @@ function tryFire() {
   const dir = raycaster.ray.direction.clone();
   const end = hit ? hit.point.clone() : raycaster.ray.origin.clone().addScaledVector(dir, 40);
   head.updateMatrixWorld();
-  fx.tracer(blaster.muzzleWorld(v3), end);
+  fx.tracer(tipWorld(v3), end);
   if (!hit) return;
   const c = hit.object.userData.creature;
   const killed = c.hurt(dir);
   const s = Math.max(0.03, c.size * 0.25);
-  fx.burst(hit.point, c.t.color, killed ? 26 : 8, killed ? 2.5 * c.size + 0.6 : 1.2 * c.size + 0.3, s);
+  fx.burst(hit.point, c.t.rim, killed ? 26 : 8, killed ? 2.5 * c.size + 0.6 : 1.2 * c.size + 0.3, s);
   hud.hit(killed);
   if (killed) {
     sfx.death(hit.point);
@@ -451,7 +458,7 @@ function tryFire() {
 /* ------------------------------------------------------------------ main loop */
 
 const clock = new THREE.Clock();
-const ctx = { head: new THREE.Vector3(), fwd: new THREE.Vector3(), fwdFlat: new THREE.Vector3(), sfx, damage, creatures: null, floorY: null };
+const ctx = { head: new THREE.Vector3(), fwd: new THREE.Vector3(), fwdFlat: new THREE.Vector3(), sfx, fx, damage, creatures: null, floorY: null };
 
 renderer.setAnimationLoop((time, frame) => {
   const dt = Math.min(0.05, clock.getDelta());
