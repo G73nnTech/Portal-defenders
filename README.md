@@ -40,6 +40,9 @@ access; if your phone doesn't, Android's own screen recorder (Quick Settings, so
 | --- | --- | --- |
 | Wraith | Indoors | Small hooded spirit with a void for a face and bone claws. Glides in bursts. |
 | Revenant | Indoors | Horned skull under a ragged hood. Slow, takes 3 hits. |
+| Wendigo | Indoors, from wave 2 | Gaunt antlered stalker from northern folklore. Freezes while you watch it, closes in when you look away. 5 hits. |
+| Skitter | Indoors, from wave 3 | Winged insect horror that clings to your real walls (or the floor), crawls level with you, then leaps at you. 2 hits. |
+| Nightwing | Indoors from wave 3, outdoor swarms | Bat spirit that flutters in, bites and peels away. |
 | Shade | Outdoors | Bone-winged skull spirit with a smoky tail. Swarms out of sky portals. |
 | Gate Warden | Outdoors, from wave 2 | Giant horned, winged boss with a burning core. 14 hits. |
 
@@ -60,6 +63,9 @@ then simplified (fewer triangles, smaller textures) and restyled with a ghost sh
 | --- | --- | --- | --- |
 | Wraith | Terrifying Hooded Horror Woman | PurplePoint | https://sketchfab.com/3d-models/terrifying-hooded-horror-woman-f59d17be392f4494a5b85d927df48ffd |
 | Revenant, Shade | Human Skull | Sergey Egelsky | https://sketchfab.com/3d-models/human-skull-b0251e48e906418ebae34b7f811ca065 |
+| Wendigo | Wendigo | DannyAg | https://sketchfab.com/3d-models/wendigo-28dea1b1f0eb4e348ab8a8afeae1b5ab |
+| Skitter | Insectoid Monster Rig | DM-913 | https://sketchfab.com/3d-models/insectoid-monster-rig-01323e4b2563430f9da85cd255b6e176 |
+| Nightwing | Bat Animation Fly | Zinaida.Kovrova | https://sketchfab.com/3d-models/bat-animation-fly-f72642a034744cf5966f29a85eba4d05 |
 | Gate Warden | Grim Reaper Faceless Death Black Wings Poly | Pigcraft | https://sketchfab.com/3d-models/grim-reaper-faceless-death-black-wings-poly-aedbff3928964abb9ebabfdc94c9f435 |
 
 If a model fails to load, the game falls back to the procedural creatures.

@@ -442,10 +442,30 @@ function startWave() {
     // creature size follows the size of the room: about 16 cm in a small room, up to 32 cm in a big one
     const scale = THREE.MathUtils.clamp(0.16 + area * 0.006, 0.2, 0.34);
     for (let i = 0; i < count; i++) {
-      const type = (game.wave >= 2 && i === 0) || (game.wave >= 4 && i % 3 === 0) ? 'lurker' : 'crawler';
+      const wendigo = (game.wave >= 2 && i === count - 1) || (game.wave >= 5 && i === count - 2);
+      const type = wendigo ? 'wendigo' : (game.wave >= 2 && i === 0) || (game.wave >= 4 && i % 3 === 0) ? 'lurker' : 'crawler';
       game.creatures.push(new Creature(type, pickSpawn(scale), scale, scene));
     }
-    hud.message(`WAVE ${game.wave}`, `${count} signals in this room. Sweep your phone to find them.`, 3.5);
+    // wall crawlers and bat spirits join from wave 3
+    if (game.wave >= 3) {
+      for (let i = 0; i < (game.wave >= 5 ? 2 : 1); i++) {
+        const c = new Creature('skitter', head.position, scale, scene);
+        const w = pickWall();
+        c.cling(w.pos, w.normal);
+        game.creatures.push(c);
+      }
+      const bats = game.wave >= 5 ? 3 : 2;
+      for (let i = 0; i < bats; i++) {
+        const c = new Creature('nightwing', pickSpawn(scale).add(v1.set(0, 0.8, 0)), scale, scene);
+        c.conceal();
+        game.creatures.push(c);
+      }
+    }
+    const total = game.creatures.length;
+    const sub = game.wave === 2 ? `${total} signals. Something tall is with them. It only moves when you look away.`
+      : game.wave === 3 ? `${total} signals. Check the walls, and listen for wings.`
+      : `${total} signals in this room. Sweep your phone to find them.`;
+    hud.message(`WAVE ${game.wave}`, sub, game.wave === 2 || game.wave === 3 ? 4.5 : 3.5);
   } else {
     const fwd = flatForward(v1);
     const yaw = (Math.random() - 0.5) * 1.6;
@@ -453,7 +473,7 @@ function startWave() {
     const pos = head.position.clone().addScaledVector(dir, 22).add(v2.set(0, 9 + Math.random() * 4, 0));
     const queue = [];
     const fliers = 5 + game.wave * 3;
-    for (let i = 0; i < fliers; i++) queue.push('flier');
+    for (let i = 0; i < fliers; i++) queue.push(i % 3 === 2 ? 'nightwing' : 'flier');
     if (game.wave >= 2) queue.push('guardian');
     game.portal = new Portal(scene, pos, queue, 2.6 + Math.min(game.wave, 4) * 0.3);
     sfx.portal(pos);
@@ -477,6 +497,18 @@ function flatForward(out) {
 }
 
 /** A spot on a real surface, not too close, preferably out of view so creatures come "from behind the sofa". */
+/** A spot on a real wall (vertical surface) for crawlers, or the floor if no wall is mapped yet. */
+function pickWall() {
+  const fwd = flatForward(v3);
+  const walls = game.surfaces.filter((s) => Math.abs(s.normal.y) < 0.35 && s.pos.distanceTo(head.position) > 1.2
+    && !game.creatures.some((c) => c.mesh.position.distanceTo(s.pos) < 0.5));
+  if (walls.length) {
+    walls.sort((a, b) => (v1.subVectors(a.pos, head.position).normalize().dot(fwd) + Math.random()) - (v2.subVectors(b.pos, head.position).normalize().dot(fwd) + Math.random()));
+    return walls[0]; // prefers walls away from where you are looking
+  }
+  return { pos: pickSpawn(0.2).setY(game.floorY ?? head.position.y - 1.3), normal: UP };
+}
+
 function pickSpawn(scale) {
   const fwd = flatForward(v3);
   const scored = game.surfaces.map((s) => {

@@ -12,6 +12,9 @@ const SOURCES = {
   hag:    { url: 'assets/models/hooded-horror.glb', turn: 0 },
   skull:  { url: 'assets/models/skull.glb',         turn: Math.PI },
   reaper: { url: 'assets/models/winged-reaper.glb', turn: -Math.PI / 2 },
+  wendigo: { url: 'assets/models/wendigo.glb',     turn: 0 },
+  insect:  { url: 'assets/models/insectoid.glb',   turn: 0, meshBounds: true, hold: /^Pelvis/ },
+  bat:     { url: 'assets/models/bat.glb',         turn: 0, meshBounds: true, hold: /^Null/, holdTurn: true, basis: [[0, 0, -1], [1, 0, 0], [0, -1, 0]] }, // pin the flight path and roll the rig so it flies level, head first along +Z
 };
 
 const templates = {};
@@ -40,7 +43,16 @@ export const hasModel = (name) => !!templates[name];
 
 function prepare(gltf, src) {
   const root = gltf.scene;
-  root.rotation.y = src.turn;
+  // some clips carry the whole body along a path; pin those nodes so it animates in place
+  if (src.hold) gltf.animations.forEach((clip) => clip.tracks.forEach((t) => {
+    if (!src.hold.test(t.name)) return;
+    const n = t.name.endsWith('.position') ? 3 : t.name.endsWith('.quaternion') && src.holdTurn ? 4 : 0;
+    for (let i = n; n && i < t.values.length; i++) t.values[i] = t.values[i % n];
+  }));
+  if (src.basis) {
+    const [x, y, z] = src.basis.map((v) => new THREE.Vector3(...v));
+    root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  } else root.rotation.y = src.turn;
   root.updateMatrixWorld(true);
   // measure using bones when skinned (skinned bounds are unreliable), otherwise the meshes
   const box = new THREE.Box3();
@@ -52,7 +64,8 @@ function prepare(gltf, src) {
     root.updateMatrixWorld(true);
   }
   root.traverse((n) => { if (n.isBone) { box.expandByPoint(n.getWorldPosition(new THREE.Vector3())); bones++; } });
-  if (bones) {
+  if (src.meshBounds) box.setFromObject(root, true); // skinned vertices, for rigs whose bones sit away from the mesh
+  else if (bones) {
     const s = box.getSize(new THREE.Vector3());
     box.expandByVector(new THREE.Vector3(s.y * 0.08, s.y * 0.08, s.y * 0.08)); // bones stop short of the skin
   } else box.setFromObject(root, true);

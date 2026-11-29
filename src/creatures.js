@@ -9,12 +9,20 @@ import { instance } from './models.js';
  *  revenant  - horned skull under a ragged hood, slow and tough (indoor)
  *  shade     - bone-winged skull spirit with a torn tail, swarms out of portals (outdoor)
  *  warden    - giant horned, winged gatekeeper with a burning core (outdoor boss)
+ *  wendigo   - gaunt, antlered stalker from northern folklore. It freezes while you watch it
+ *              and closes in when you look away (indoor, from wave 2)
+ *  skitter   - winged insect horror that clings to your real walls, crawls level with
+ *              you and pounces (indoor, from wave 3)
+ *  nightwing - bat spirit that flutters in and bites, then peels away (indoor from wave 3, outdoor swarms)
  * Speeds are metres per second; size is relative to the spawn scale.
  */
 export const TYPES = {
   wraith:   { hp: 1,  speed: 0.6,  dmg: 8,  rate: 1.1, size: 1,   body: 0x04070b, rim: 0x5fe3d3, points: 100,  flying: false },
   revenant: { hp: 3,  speed: 0.32, dmg: 15, rate: 1.6, size: 1.3, body: 0x060905, rim: 0xa8ff7a, points: 250,  flying: false },
   shade:    { hp: 1,  speed: 3.2,  dmg: 6,  rate: 0,   size: 1,   body: 0x07040c, rim: 0xb57bff, points: 80,   flying: true },
+  wendigo:  { hp: 5,  speed: 1.7,  dmg: 18, rate: 1.4, size: 1.4, body: 0x0a0604, rim: 0xffb38a, points: 400,  flying: false },
+  skitter:  { hp: 2,  speed: 0.9,  dmg: 10, rate: 0,   size: 1,   body: 0x070604, rim: 0xc8ff6a, points: 300,  flying: false },
+  nightwing:{ hp: 1,  speed: 2.4,  dmg: 5,  rate: 0,   size: 1,   body: 0x060406, rim: 0xff7a9a, points: 120,  flying: true },
   warden:   { hp: 14, speed: 1.3,  dmg: 20, rate: 0,   size: 3,   body: 0x0c0305, rim: 0xff4d3a, points: 1000, flying: true },
 };
 // older names still work
@@ -30,6 +38,9 @@ const MODEL = {
   wraith:   { name: 'hag',    height: 1.45, grounded: true, reach: 0.85, hit: [0.32, 0.55, 0.32], rimHex: 0x9fe3ff, look: { see: 0.8, darken: 0.8, rim: 0.65 }, eyes: { bone: true, x: 0.032, y: 0.09, z: 0.1, size: 0.05 } },
   revenant: { name: 'skull',  height: 0.34, reach: 0.75, hit: [0.6, 0.6, 0.6], rimHex: 0xcfe9ff, look: { see: 0.9, darken: 0.95, rim: 0.45 }, eyes: { x: 0.16, y: 0.06, z: 0.33, size: 0.22 } },
   shade:    { name: 'skull',  height: 0.3,  hit: [0.65, 0.65, 0.65], rimHex: 0xd8c8ff, look: { see: 0.85, darken: 0.9, rim: 0.5 }, eyes: { x: 0.16, y: 0.06, z: 0.33, size: 0.22 } },
+  wendigo:  { name: 'wendigo', height: 1.95, grounded: true, reach: 0.95, hit: [0.3, 0.5, 0.28], rimHex: 0xd6ecff, look: { see: 0.85, darken: 0.75, rim: 0.55 }, eyes: { x: 0.022, y: 0.265, z: 0.12, size: 0.045 } },
+  skitter:  { name: 'insect', height: 0.42, wall: true, noShadow: true, reach: 0.55, hit: [0.6, 0.6, 0.6], rimHex: 0xd9ffb0, look: { see: 0.9, darken: 0.55, rim: 0.6 }, eyes: null },
+  nightwing:{ name: 'bat', height: 0.32, hit: [1.1, 0.9, 1.1], rimHex: 0xffc2d0, look: { see: 0.9, darken: 0.6, rim: 0.55 }, eyes: null },
   warden:   { name: 'reaper', height: 3.2,  hit: [0.3, 0.55, 0.3], look: { see: 0.75, darken: 0.55, rim: 0.6 }, eyes: { x: 0.025, y: 0.36, z: 0.07, size: 0.035 } },
 };
 
@@ -224,7 +235,7 @@ function buildMesh(type) {
   };
   const g = parts.group;
 
-  if (kind === 'wraith' || kind === 'revenant' || kind === 'warden') {
+  if (kind === 'wraith' || kind === 'revenant' || kind === 'warden' || kind === 'wendigo') {
     const robe = new THREE.Mesh(G.robe, parts.track(ghostMaterial(t.body, t.rim, { hem: -0.25, wave: 1, side: THREE.DoubleSide })));
     g.add(robe);
     if (kind === 'wraith') {
@@ -279,7 +290,7 @@ function buildModelParts(type) {
   const names = Object.keys(inst.actions);
   if (names.length) { parts.action = inst.actions[names[0]]; parts.action.play(); parts.action.time = Math.random() * parts.action.getClip().duration; }
   const e = M.eyes;
-  for (const sx of [-1, 1]) {
+  for (const sx of e ? [-1, 1] : []) {
     const glow = new THREE.Sprite(parts.track(new THREE.SpriteMaterial({
       map: glowTexture(), color: EYE_CALM.clone(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
     })));
@@ -302,6 +313,7 @@ function buildModelParts(type) {
 /* ----------------------------------------------------------- creature */
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3();
+const m4 = new THREE.Matrix4(), q1 = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class Creature {
@@ -345,7 +357,7 @@ export class Creature {
     this.mesh.add(this.hitbox);
     this.scene = scene;
     scene.add(this.mesh);
-    if (!this.t.flying) {
+    if (!this.t.flying && !(this.model && this.model.noShadow)) {
       // soft contact shadow on the real floor, so it reads as being in the room
       this.shadowMat = patchMaterial(new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, opacity: 0 }));
       this.shadow = new THREE.Mesh(G.shadow, this.shadowMat);
@@ -382,13 +394,15 @@ export class Creature {
     const dist = p.distanceTo(ctx.head);
     let signal = 0;
 
-    if (this.state !== 'dying') {
+    if (this.wall) this.orientOnWall(dt, ctx);
+    else if (this.state !== 'dying') {
       // stay upright and turn to face you, tilting only a little toward your eye height
       const flat = Math.hypot(ctx.head.x - p.x, ctx.head.z - p.z);
       this.mesh.lookAt(tmp.set(ctx.head.x, p.y, ctx.head.z));
       const pitch = Math.atan2(ctx.head.y - p.y, flat);
       this.mesh.rotateX(-THREE.MathUtils.clamp(pitch * (this.t.flying ? 0.8 : 0.4), -0.5, 0.5));
-      this.mesh.rotateZ(Math.sin(this.phase * 1.1) * 0.06);
+      if (this.type === 'wendigo') this.mesh.rotateZ(this.twitch > 0 ? 0.2 : 0); // still as a statue, then a sudden jerk
+      else this.mesh.rotateZ(Math.sin(this.phase * 1.1) * 0.06);
     }
     this.animate(dt);
 
@@ -422,7 +436,8 @@ export class Creature {
         break;
       }
       case 'hunting':
-        if (this.t.flying) this.fly(dt, ctx, dist); else this.stalk(dt, ctx, dist);
+        if (this.wall) this.skitter(dt, ctx, dist);
+        else if (this.t.flying) this.fly(dt, ctx, dist); else this.stalk(dt, ctx, dist);
         break;
       case 'attacking': {
         this.attackCd -= dt;
@@ -491,6 +506,7 @@ export class Creature {
     dir.normalize();
     const side = tmp3.crossVectors(dir, UP).normalize().multiplyScalar(Math.sin(this.phase * 1.8) * 0.6);
     dir.add(side).normalize();
+    if (this.type === 'wendigo') { this.creep(dt, ctx, dist, dir, d); return; }
     // wraiths glide in bursts, revenants advance steadily
     const surge = this.type === 'wraith' ? 0.35 + Math.pow(Math.max(0, Math.sin(this.phase * 2.4)), 3) * 1.6 : 0.9;
     p.addScaledVector(dir, this.t.speed * surge * dt);
@@ -500,6 +516,105 @@ export class Creature {
       else p.y = Math.max(p.y, ctx.floorY + this.size * 0.75);
     }
     if (dist < this.reach() || d < 0.15) { this.state = 'attacking'; this.attackCd = 0.35; }
+  }
+
+  /**
+   * Wendigo: stands dead still while it is on your screen. Look away and it rushes
+   * you, and every so often it blinks a stride closer in a flicker of smoke.
+   */
+  creep(dt, ctx, dist, dir, d) {
+    const p = this.mesh.position;
+    const toMe = tmp3.subVectors(p, ctx.head).normalize();
+    const watched = ctx.fwd.angleTo(toMe) < 0.62 && dist < 14;
+    this.unseen = watched ? 0 : (this.unseen || 0) + dt;
+    this.twitch = Math.max(0, (this.twitch || 0) - dt);
+    if (watched) {
+      // frozen, except for the odd jerk of the head that tells you it's alive
+      if (Math.random() < dt * 0.5) this.twitch = 0.12;
+    } else {
+      p.addScaledVector(dir.set(dir.x, 0, dir.z).normalize(), this.t.speed * dt);
+      if (this.unseen > 1.1 && d > this.reach() + 0.9) {
+        this.unseen = 0;
+        p.addScaledVector(dir, 0.8);
+        this.flash = 0.1;
+        ctx.sfx.reveal(p);
+        if (ctx.fx) ctx.fx.burst(p, this.t.rim, 8, 0.6, 0.12, 0.8, 0.6);
+      }
+    }
+    if (ctx.floorY != null) p.y += (ctx.floorY + this.size * 0.5 - p.y) * Math.min(1, dt * 6);
+    if (dist < this.reach()) { this.state = 'attacking'; this.attackCd = 0.25; }
+  }
+
+  /** Hide an indoor flyer until the detector finds it, like the ground spirits. */
+  conceal() {
+    this.state = 'hidden';
+    this.anger = 0;
+    this.setAlpha(0);
+    this.applyMood();
+  }
+
+  /** Stick a wall creature to a real surface (point + outward normal). */
+  cling(point, normal) {
+    this.wall = { point: point.clone(), normal: normal.clone().normalize() };
+    this.mode = 'crawl';
+    this.pounceCd = 1.5 + Math.random();
+    this.mesh.position.copy(point).addScaledVector(this.wall.normal, this.size * 0.25);
+    this.heading = new THREE.Vector3();
+  }
+
+  /** Belly to the wall, facing where it crawls (or you, while it pounces). */
+  orientOnWall(dt, ctx) {
+    const n = this.wall.normal, p = this.mesh.position;
+    let fwd;
+    if (this.mode === 'pounce') { fwd = tmp.subVectors(ctx.head, p).normalize(); this.mesh.lookAt(ctx.head); return; }
+    fwd = tmp.copy(this.heading.lengthSq() > 1e-4 ? this.heading : tmp2.subVectors(ctx.head, p));
+    fwd.addScaledVector(n, -fwd.dot(n));
+    if (fwd.lengthSq() < 1e-6) fwd.set(0, 1, 0).addScaledVector(n, -n.y);
+    fwd.normalize();
+    const right = tmp2.crossVectors(n, fwd).normalize();
+    m4.makeBasis(right, n, fwd);
+    q1.setFromRotationMatrix(m4);
+    this.mesh.quaternion.slerp(q1, Math.min(1, dt * 8));
+  }
+
+  /**
+   * Skitter: crawls across the wall to get level with you, then leaps off it, bites,
+   * and scuttles back to the wall to do it again.
+   */
+  skitter(dt, ctx, dist) {
+    const p = this.mesh.position, n = this.wall.normal, W = this.wall.point;
+    const off = this.size * 0.25;
+    if (this.mode === 'crawl') {
+      // the spot on the wall closest to you, zig-zagging so it is harder to hit
+      const t = tmp3.copy(ctx.head).addScaledVector(n, -tmp2.subVectors(ctx.head, W).dot(n));
+      t.addScaledVector(tmp2.crossVectors(n, UP).normalize(), Math.sin(this.phase * 1.3) * 0.7);
+      if (ctx.floorY != null) t.y = THREE.MathUtils.clamp(t.y, ctx.floorY + 0.2, ctx.floorY + 2.3);
+      t.addScaledVector(n, off);
+      const step = tmp2.subVectors(t, p);
+      const len = step.length();
+      const burst = 0.4 + Math.pow(Math.max(0, Math.sin(this.phase * 3.1)), 2) * 1.6; // insect stop-start
+      if (len > 0.02) { this.heading.copy(step).normalize(); p.addScaledVector(this.heading, Math.min(len, this.t.speed * burst * dt)); }
+      this.pounceCd -= dt;
+      if (this.pounceCd <= 0 && dist < 3.2) {
+        this.mode = 'pounce';
+        this.anchor = p.clone();
+        ctx.sfx.screech(p);
+      }
+    } else if (this.mode === 'pounce') {
+      p.addScaledVector(tmp2.subVectors(ctx.head, p).normalize(), 3.4 * dt);
+      if (dist < this.reach()) {
+        ctx.sfx.attack(p);
+        ctx.damage(this.t.dmg, this);
+        this.lunge = 0.3;
+        this.mode = 'return';
+      }
+    } else { // back to the wall
+      const step = tmp2.subVectors(this.anchor, p);
+      const len = step.length();
+      this.heading.copy(step).normalize();
+      p.addScaledVector(this.heading, Math.min(len, 2.6 * dt));
+      if (len < 0.05) { this.mode = 'crawl'; this.pounceCd = 2 + Math.random() * 1.5; }
+    }
   }
 
   /** Flying spirits: swoop at you, strike, peel away, come back. */
